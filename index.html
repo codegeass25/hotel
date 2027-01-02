@@ -1077,38 +1077,52 @@ window.addEventListener('offline',updatePublicNetworkState);
 updatePublicNetworkState();
 
 </script>
-<script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true};</script>
+<script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true,mode:'booking',title:'Loading your stay\u2026',availabilityTitle:'Checking availability\u2026',confirmTitle:'Confirming your reservation\u2026',longMessage:"Still working, please don't close this page"};</script>
 <script>
-/* Please-wait loading overlay: booking/admin startup while backend is down.
-   Polls health, shows overlay, auto-resumes when backend returns.
-   Config: window.__RESILIENCE_LOADING__={healthUrl,title,message,reloadOnResume}
-   Admin login: if user attempts login while down, overlay stays and the
-   login button is re-clicked once when backend returns (credentials stay
-   in the form only, never stored). */
+/* Neutral loading overlay: normal loading screen with a spinner.
+   Polls health, shows loading, and resumes automatically when ready.
+   Config: window.__RESILIENCE_LOADING__={healthUrl,title,availabilityTitle,confirmTitle,longMessage,reloadOnResume}
+   Sign-in: if a sign-in is attempted while loading, the form stays filled
+   (credentials stay in the form only, never stored) and the sign-in button
+   is clicked once when ready. */
 (function(){
   'use strict';
   var cfg=window.__RESILIENCE_LOADING__||{};
   var healthUrl=cfg.healthUrl||'/api/health';
-  var overlay=null, wasDown=false, loginAttempted=false, polling=false, dismissed=false, downSince=0;
+  var defaultTitle=cfg.title||'Loading\u2026';
+  var currentTitle=defaultTitle;
+  var overlay=null, wasDown=false, loginAttempted=false, polling=false, downSince=0;
   function ensure(){
     if(overlay) return overlay;
     overlay=document.createElement('div');
     overlay.id='resilienceLoadingOverlay';
     overlay.setAttribute('role','status'); overlay.setAttribute('aria-live','polite');
-    overlay.style.cssText='position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(8,20,24,.72);backdrop-filter:blur(3px);padding:20px';
-    overlay.innerHTML='<div style="background:#fff;color:#10222a;border-radius:18px;padding:28px 24px;max-width:340px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);font-family:system-ui,sans-serif">'
-      +'<div style="width:44px;height:44px;margin:0 auto 16px;border-radius:50%;border:5px solid #d7e6e2;border-top-color:#0f766e;animation:rlspin 0.9s linear infinite"></div>'
+    overlay.style.cssText='position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:#f7f8f7;padding:20px';
+    overlay.innerHTML='<div style="text-align:center;font-family:system-ui,sans-serif;padding:24px">'
+      +'<div style="width:42px;height:42px;margin:0 auto 18px;border-radius:50%;border:4px solid #dde5e2;border-top-color:#0f766e;animation:rlspin 0.9s linear infinite"></div>'
       +'<style>@keyframes rlspin{to{transform:rotate(360deg)}}</style>'
-      +'<div style="font-size:19px;font-weight:800;margin-bottom:8px">'+(cfg.title||'Please wait, proceeding…')+'</div>'
-      +'<div style="font-size:14px;line-height:1.55;color:#47606a">'+(cfg.message||'Connecting to the booking system. Your details are saved on this device and will continue automatically — please do not close or submit again.')+'</div>'
-      +'<button id="resilienceLoadingContinue" type="button" style="display:none;margin-top:16px;border:0;border-radius:10px;padding:10px 16px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">Continue anyway</button>'
+      +'<div id="resilienceLoadingTitle" style="font-size:18px;font-weight:600;color:#24343a"></div>'
+      +'<div id="resilienceLoadingLong" style="display:none;margin-top:8px;font-size:14px;line-height:1.55;color:#66767d"></div>'
       +'</div>';
-    overlay.querySelector('#resilienceLoadingContinue').addEventListener('click',function(){dismissed=true;hide();});
     document.body.appendChild(overlay);
     return overlay;
   }
-  function show(){ if(dismissed)return; ensure().style.display='flex'; if(!downSince)downSince=Date.now(); if(Date.now()-downSince>12000){var b=document.getElementById('resilienceLoadingContinue'); if(b)b.style.display='inline-block';} }
-  function hide(){ if(overlay) overlay.style.display='none'; }
+  function setTitle(t){ currentTitle=t||defaultTitle; var el=document.getElementById('resilienceLoadingTitle'); if(el) el.textContent=currentTitle; }
+  function show(){
+    ensure(); setTitle(currentTitle);
+    overlay.style.display='flex';
+    if(!downSince) downSince=Date.now();
+    if(Date.now()-downSince>10000){
+      var m=document.getElementById('resilienceLoadingLong');
+      if(m){ m.textContent=cfg.longMessage||''; m.style.display='block'; }
+    }
+  }
+  function hide(){
+    if(overlay) overlay.style.display='none';
+    var m=document.getElementById('resilienceLoadingLong');
+    if(m) m.style.display='none';
+    currentTitle=defaultTitle;
+  }
   function check(){
     return fetch(healthUrl,{cache:'no-store'}).then(function(r){return r.ok}).catch(function(){return false});
   }
@@ -1137,13 +1151,32 @@ updatePublicNetworkState();
       }
     });
   }
+  function intentCheck(title){
+    setTitle(title);
+    check().then(function(ok){
+      if(!ok){ wasDown=true; show(); }
+      else setTimeout(function(){ if(!overlay||overlay.style.display==='none') currentTitle=defaultTitle; },15000);
+    });
+  }
+  document.addEventListener('click',function(e){
+    var el=e.target&&e.target.closest?e.target.closest('button,a,[onclick]'):null;
+    if(!el) return;
+    var text=(el.textContent||'').trim().toUpperCase();
+    if(el.id==='confirmReservationBtn'||text.indexOf('CONFIRM RESERVATION')>-1){
+      intentCheck(cfg.confirmTitle||defaultTitle);
+    } else if(text.indexOf('CHECK AVAILABILITY')>-1||text.indexOf('SEARCH AVAILABLE')>-1||text.indexOf('CHECK DATES')>-1){
+      intentCheck(cfg.availabilityTitle||defaultTitle);
+    } else if(cfg.mode==='admin'&&text.indexOf('SIGN IN')>-1){
+      intentCheck(defaultTitle);
+    }
+  },true);
   document.addEventListener('submit',function(e){
+    setTitle(cfg.mode==='booking'?(cfg.confirmTitle||defaultTitle):defaultTitle);
     check().then(function(ok){ if(!ok){ loginAttempted=true; wasDown=true; show(); } });
   },true);
   window.addEventListener('online',poll);
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',poll); else poll();
 })();
-
 </script>
 </body>
 </html>
