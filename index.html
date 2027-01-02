@@ -571,9 +571,9 @@ function readCompanionGuests(guestCount){let required=companionGuestRequiredCoun
 function bookingConfirmationValidity(){let name=$('bn')?.value.trim()||'',email=$('be')?.value.trim()||'',phone=$('bp')?.value.trim()||'',p=directPolicyFromSite(),occ=readOccupancy(false);if(bookingState.checkin<manilaToday())return {valid:false,message:'Check-in must be today or a future date in hotel time (PHT).'};if(name.length<2)return {valid:false,message:'Enter the booking guest full name.'};if(!validBookingEmail(email))return {valid:false,message:'Enter a valid email address.'};if(!validBookingPhone(phone))return {valid:false,message:'Enter a valid Philippine mobile number (09XXXXXXXXX).'};if(!occ.valid)return {valid:false,message:occ.error||'Complete the required occupancy details.'};let companions=readCompanionGuests(occ.guest_count);if(!companions.valid)return {valid:false,message:companions.error};if(!termsAccepted())return {valid:false,message:'Review and accept the Booking Terms & Conditions.'};if(p.enabled){let m=$('bpay')?.value||'',f=$('receiptFile')?.files?.[0];if(!m)return {valid:false,message:'Select a payment method.'};if(m==='OTHER'&&(!$('otherPaymentDetails')?.value.trim()||!$('paymentReference')?.value.trim()))return {valid:false,message:'Complete the payment details and reference number.'};if(!f)return {valid:false,message:'Upload the Security Deposit payment receipt.'};if(f.size>5*1024*1024)return {valid:false,message:'Receipt image must be 5 MB or smaller.'};if(!['image/jpeg','image/png','image/webp'].includes(String(f.type||'').toLowerCase()))return {valid:false,message:'Receipt must be a JPG, PNG or WebP image.'};if(!validBookingReceipt(f))return {valid:false,message:'Choose a valid payment receipt image.'}}return {valid:true,message:'All guest names, ages and required booking information are complete. You may confirm the reservation.'}}
 function receiptChanged(){let f=$('receiptFile')?.files?.[0],el=$('receiptPreview');if(!el)return;if(!f){el.innerHTML='';updateConfirmState();return}if(f.size>5*1024*1024){el.innerHTML='<span style="color:#a00">Receipt is larger than 5 MB.</span>';updateConfirmState();return}if(!['image/jpeg','image/png','image/webp'].includes(String(f.type||'').toLowerCase())){el.innerHTML='<span style="color:#a00">Use a JPG, PNG or WebP receipt image.</span>';updateConfirmState();return}if(f.size<=0){el.innerHTML='<span style="color:#a00">The selected receipt file is empty.</span>';updateConfirmState();return}let u=URL.createObjectURL(f);el.innerHTML=`<img src="${u}" alt="Receipt preview"><span>${safe(f.name)} • Receipt ready for verification</span>`;updateConfirmState()}
 function optimizedReceiptData(file){return new Promise((resolve,reject)=>{let fr=new FileReader();fr.onerror=reject;fr.onload=()=>{let img=new Image();img.onerror=()=>resolve(fr.result);img.onload=()=>{try{let max=1600,scale=Math.min(1,max/Math.max(img.naturalWidth||1,img.naturalHeight||1)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve(c.toDataURL('image/webp',.86))}catch{resolve(fr.result)}};img.src=fr.result};fr.readAsDataURL(file)})}
-function updateConfirmState(){let btn=$('confirmReservationBtn');if(!btn)return;let state=bookingConfirmationValidity(),hint=$('confirmReservationHint');btn.disabled=!state.valid;btn.setAttribute('aria-disabled',state.valid?'false':'true');btn.title=state.valid?'Confirm reservation':state.message;if(hint){hint.textContent=state.message;hint.classList.toggle('ready',state.valid)}}
+function updateConfirmState(){let btn=$('confirmReservationBtn');if(!btn)return;if(window.__bookingQueueLocked){btn.disabled=true;btn.setAttribute('aria-disabled','true');return}let state=bookingConfirmationValidity(),hint=$('confirmReservationHint');btn.disabled=!state.valid;btn.setAttribute('aria-disabled',state.valid?'false':'true');btn.title=state.valid?'Confirm reservation':state.message;if(hint){hint.textContent=state.message;hint.classList.toggle('ready',state.valid)}}
 
-function renderGuestPaymentStep(){let r=bookingState.room,n=bookingState.nights,p=directPolicyFromSite();bookingState.companion_guests=Array.isArray(bookingState.companion_guests)?bookingState.companion_guests.slice(0,companionGuestRequiredCount()):[];while(bookingState.companion_guests.length<companionGuestRequiredCount())bookingState.companion_guests.push({name:'',age:''});$('bookingMain').innerHTML=`<h3>Guest details & reservation payment</h3><div class="summary" id="guestPriceSummary">${guestPriceSummaryHtml(r,n,bookingState.pricing)}</div><div id="livePricingNote" class="muted" style="display:none;font-size:10px;margin:-8px 0 18px;text-align:right"></div>${occupancyEditorHtml(r)}<div class="form-grid"><div class="form-field"><label>BOOKING GUEST FULL NAME *</label><input id="bn" autocomplete="name" minlength="2" required oninput="updateConfirmState()"></div><div class="form-field"><label>EMAIL *</label><input id="be" type="email" autocomplete="email" required oninput="updateConfirmState()"></div><div class="form-field"><label>MOBILE NUMBER *</label><input id="bp" type="tel" inputmode="tel" autocomplete="tel" placeholder="09XXXXXXXXX" required oninput="updateConfirmState()"></div></div><div id="companionGuestsWrap">${companionGuestsHtml()}</div><div class="form-grid"><div class="form-field full"><label>SPECIAL REQUESTS</label><textarea id="bnotes" placeholder="Arrival notes, bed preferences, accessibility requests, etc."></textarea></div></div>${paymentPanelHtml()}<div class="terms-accepted-note"><div><b>✓ Booking Terms & Conditions accepted</b><br><span>Your accepted policy will be saved with this reservation.</span></div><button type="button" onclick="reviewBookingTerms()">REVIEW TERMS</button></div><button id="confirmReservationBtn" class="primary" onclick="submitBooking()" disabled aria-disabled="true">CONFIRM RESERVATION</button><div id="confirmReservationHint">Complete all required information to enable confirmation.</div><div id="submitError" style="color:#a00;margin-top:14px"></div>`;updateConfirmState()}
+function renderGuestPaymentStep(){let r=bookingState.room,n=bookingState.nights,p=directPolicyFromSite();bookingState.companion_guests=Array.isArray(bookingState.companion_guests)?bookingState.companion_guests.slice(0,companionGuestRequiredCount()):[];while(bookingState.companion_guests.length<companionGuestRequiredCount())bookingState.companion_guests.push({name:'',age:''});$('bookingMain').innerHTML=`<h3>Guest details & reservation payment</h3><div class="summary" id="guestPriceSummary">${guestPriceSummaryHtml(r,n,bookingState.pricing)}</div><div id="livePricingNote" class="muted" style="display:none;font-size:10px;margin:-8px 0 18px;text-align:right"></div>${occupancyEditorHtml(r)}<div class="form-grid"><div class="form-field"><label>BOOKING GUEST FULL NAME *</label><input id="bn" autocomplete="name" minlength="2" required oninput="updateConfirmState()"></div><div class="form-field"><label>EMAIL *</label><input id="be" type="email" autocomplete="email" required oninput="updateConfirmState()"></div><div class="form-field"><label>MOBILE NUMBER *</label><input id="bp" type="tel" inputmode="tel" autocomplete="tel" placeholder="09XXXXXXXXX" required oninput="updateConfirmState()"></div></div><div id="companionGuestsWrap">${companionGuestsHtml()}</div><div class="form-grid"><div class="form-field full"><label>SPECIAL REQUESTS</label><textarea id="bnotes" placeholder="Arrival notes, bed preferences, accessibility requests, etc."></textarea></div></div>${paymentPanelHtml()}<div class="terms-accepted-note"><div><b>✓ Booking Terms & Conditions accepted</b><br><span>Your accepted policy will be saved with this reservation.</span></div><button type="button" onclick="reviewBookingTerms()">REVIEW TERMS</button></div><button id="confirmReservationBtn" class="primary" onclick="submitBooking()" disabled aria-disabled="true">CONFIRM RESERVATION</button><div id="confirmReservationHint">Complete all required information to enable confirmation.</div><div id="draftRestoreNote" style="color:#0f5965;margin-top:14px;font-size:13px"></div><div id="submitError" style="color:#a00;margin-top:14px"></div>`;restoreBookingDraftIntoForm();updateConfirmState()}
 
 function bookingErrorText(j){let map={PAYMENT_RECEIPT_REQUIRED:'Upload the reservation-fee receipt before confirming.',INVALID_RECEIPT_IMAGE:'The receipt is not a valid supported image. Use a real JPG, PNG, WebP or GIF under 5 MB.',POLICY_ACCEPTANCE_REQUIRED:'Please accept the reservation policy.',PAYMENT_METHOD_REQUIRED:'Select a payment method.',OTHER_PAYMENT_DETAILS_REQUIRED:'Specify the Other payment method and reference number.',SOLD_OUT:'The selected unit is no longer available for these dates. Please check its live calendar or choose another unit.',DATES_NO_LONGER_AVAILABLE:'Those dates were just taken by another reservation. Please choose new dates.',PAST_CHECKIN_NOT_ALLOWED:'Check-in must be today or a future date.',INVALID_DATES:'Please choose a valid check-in and checkout date.',INVALID_STAY_LENGTH:'Please choose a valid stay length.',OCCUPANCY_DETAILS_REQUIRED:'Please confirm who is staying in each selected room.',COMPANION_DETAILS_REQUIRED:'Complete the required companion names and ages before confirming.',INVALID_COMPANION_DETAILS:'Check every companion name and age, then try again.',CAPACITY_EXCEEDED:'The selected unit cannot accommodate that many guests.',RATE_LIMITED:'Too many attempts were made. Please wait a little and try again.'};return map[j?.error]||j?.message||j?.error||'Booking could not be completed.'}
 async function refreshBookingPolicyLive(){await refreshPublicRoomsLive();if(bookingState.step===3&&bookingState.room){try{let q=await getLiveQuote(bookingState.room,bookingState.checkin,bookingState.checkout,bookingState.rooms);applyGuestPricing(q,true);let panel=document.querySelector('.payment-section,.notice-booking');if(panel){let wrap=document.createElement('div');wrap.innerHTML=paymentPanelHtml();panel.replaceWith(wrap.firstElementChild)}updateConfirmState()}catch(e){console.warn('Booking policy live refresh skipped',e)}}}
@@ -581,7 +581,377 @@ async function reuploadReceipt(ref,method){let f=$('reReceipt')?.files?.[0],msg=
 function bookingStep1(){step(1);bookingState.occupancy=null;$('bookingMain').innerHTML=`<h3>Select your stay</h3><div class="form-grid"><div class="form-field"><label>CHECK-IN</label><input id="bci" type="date" value="${safe(bookingState.checkin||'')}"></div><div class="form-field"><label>CHECK-OUT</label><input id="bco" type="date" value="${safe(bookingState.checkout||'')}"></div><div class="form-field"><label>GUESTS</label><select id="bguests">${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===bookingState.guests?'selected':''}>${n} Guest${n>1?'s':''}</option>`).join('')}</select></div><div class="form-field"><label>ROOMS</label><select id="brooms">${[1,2,3,4].map(n=>`<option value="${n}" ${n===bookingState.rooms?'selected':''}>${n} Room${n>1?'s':''}</option>`).join('')}</select></div></div><button class="primary" style="margin-top:30px" onclick="searchAvailability()">SEARCH AVAILABLE ROOMS</button><div id="bookError" style="color:#a00;margin-top:14px"></div>`}
 async function searchAvailability(fromLiveSync=false){const ci=$('bci')?.value||bookingState.checkin,co=$('bco')?.value||bookingState.checkout,g=+$('bguests')?.value||bookingState.guests,rc=+$('brooms')?.value||bookingState.rooms;if(!ci||!co||co<=ci){if($('bookError'))$('bookError').textContent='Please choose valid arrival and departure dates.';return}if(g<rc){if($('bookError'))$('bookError').textContent='Each selected room must have at least one guest. Reduce the number of rooms or increase guests.';return}bookingState={...bookingState,checkin:ci,checkout:co,guests:g,rooms:rc,occupancy:null};if(!fromLiveSync)await refreshPricingSettings();let response=await apiFetch(`/api/public/availability?checkin=${encodeURIComponent(ci)}&checkout=${encodeURIComponent(co)}&rooms=${rc}&_=${Date.now()}`),r=await response.json();if(!response.ok||!Array.isArray(r)){if($('bookError'))$('bookError').textContent=r?.error||'Unable to load current room pricing.';return}bookingState.availabilityRooms=r;let stayN=stayNightsBetween(ci,co),eligible=r.filter(x=>x.capacity*rc>=g),liveDiscount=eligible.find(x=>Number(x.pricing?.discount_amount)>0)?.pricing,pct=Number(liveDiscount?.discount_percent)||longStayDiscountPercent(stayN),dp=directPolicyFromSite();step(2);$('bookingMain').innerHTML=`<h3>Choose your room</h3><p class="muted" style="margin-top:-18px;margin-bottom:16px">${safe(ci)} → ${safe(co)} • ${g} guest${g>1?'s':''} • ${rc} room${rc>1?'s':''}</p>${pct>0?`<div class="summary promo-summary"><div class="summary-row"><span><b>LONG-STAY DISCOUNT ACTIVE</b></span><b>${safe(pct)}% OFF</b></div><div class="summary-row"><span>${stayN} nights qualifies</span><span>Deducted automatically</span></div></div>`:''}${dp.enabled?`<div class="reservation-fee-banner"><b>${money(dp.amount)} RESERVATION FEE REQUIRED</b><span>Pay after choosing your room using GCash, Maya, MariBank or an enabled Other method. The verified fee is credited to your hotel balance.</span></div>`:''}<div class="avail-list">${eligible.map((x,i)=>{let pr=x.pricing&&Number.isFinite(Number(x.pricing.total))?x.pricing:priceStay(x,stayN,rc),age=x.child_free_age_max??9;return `<article class="avail-room"><img src="${safe(roomImage(x,i))}" alt="${safe(x.name)}"><div><h4>${safe(x.name)}</h4><p>${x.available} available • max ${x.capacity} guests per room<br><b>${money(x.price)}</b> per room / night • base ${x.base_occupancy||2} included<br><span class="rate-rule-inline">Child ≤${age} may qualify free with 2 adults • chargeable extra pax ${money(x.extra_guest_fee||0)}/night${x.fourth_guest_free?' • 4th guest FREE':''}</span><br><span style="font-weight:700">Regular accommodation before occupancy adjustment: ${money(pr.subtotal)}</span>${Number(pr.discount_amount)>0?`<br><span style="color:var(--red);font-weight:800">Less ${safe(pr.discount_percent)}% discount: −${money(pr.discount_amount)}</span>`:''}</p></div><button class="pick" ${x.available<rc?'disabled':''} onclick="chooseRoom('${x.id}')">${x.available<rc?'NOT ENOUGH ROOMS':'SELECT'}</button></article>`}).join('')||'<p>No room type can accommodate this search. Try fewer guests/rooms or different dates.</p>'}</div><button class="text-link" style="border:0;background:none" onclick="bookingStep1()">← CHANGE DATES <i></i></button>`}
 async function chooseRoom(id){let live=(bookingState.availabilityRooms||[]).find(x=>x.id===id),r=live||SITE.rooms.find(x=>x.id===id);if(!r)return;bookingState.room=r;bookingState.nights=stayNightsBetween(bookingState.checkin,bookingState.checkout);bookingState.occupancy=defaultOccupancy(r,bookingState.rooms,bookingState.guests);let pricing;try{pricing=await getLiveQuote(r,bookingState.checkin,bookingState.checkout,bookingState.rooms)}catch(e){alert(e?.message||'Unable to calculate current occupancy pricing.');return}bookingState.total=pricing.total;bookingState.pricing=pricing;step(3);renderGuestPaymentStep()}
-async function submitBooking(){let dp=directPolicyFromSite(),occ=readOccupancy(false),gate=bookingConfirmationValidity();if(!gate.valid){updateConfirmState();if(!termsAccepted())requireBookingTerms(()=>updateConfirmState());$('submitError').textContent=gate.message;return}let companions=readCompanionGuests(occ.guest_count);if(!companions.valid){$('submitError').textContent=companions.error;updateConfirmState();return}bookingState.occupancy=occ.occupancy;bookingState.companion_guests=companions.companions;let body={room_type_id:bookingState.room.id,guest_name:$('bn').value.trim(),email:$('be').value.trim(),phone:$('bp').value.trim(),checkin:bookingState.checkin,checkout:bookingState.checkout,guests:occ.guest_count,rooms:bookingState.rooms,occupancy:occ.occupancy,companion_guests:companions.companions,payment_method:$('bpay')?.value||'PAY_AT_PROPERTY',payment_details:$('otherPaymentDetails')?.value?.trim()||'',payment_reference:$('paymentReference')?.value?.trim()||'',policy_accepted:true,policy_version:dp.terms_version,notes:$('bnotes').value};if(!body.guest_name||!body.email||!body.phone){$('submitError').textContent='Complete the required guest details.';return}if(dp.enabled){let f=$('receiptFile')?.files?.[0];if(!body.payment_method){$('submitError').textContent='Select a payment method.';return}if(body.payment_method==='OTHER'&&(!body.payment_details||!body.payment_reference)){$('submitError').textContent='For Other payment, specify the payment method/details and reference number.';return}if(!f){$('submitError').textContent='Upload the Security Deposit payment receipt before confirming your reservation.';return}if(f.size>5*1024*1024){$('submitError').textContent='Receipt image must be 5 MB or smaller.';return}body.receiptData=await optimizedReceiptData(f);body.receiptName=f.name}try{let fresh=await getLiveQuote(bookingState.room,body.checkin,body.checkout,body.rooms);if(Math.abs(Number(fresh.total)-Number(bookingState.pricing?.total))>.01||Math.abs(Number(fresh.reservation_fee_required||0)-Number(bookingState.pricing?.reservation_fee_required||0))>.01){applyGuestPricing(fresh,true);$('submitError').textContent='The live price or Security Deposit requirement changed. Review the updated itemized amount, then submit again.';return}}catch(e){$('submitError').textContent=e?.message||'Unable to verify the current rate.';return}let btn=$('confirmReservationBtn');if(btn){btn.disabled=true;btn.textContent='SUBMITTING…'}let rr=await apiFetch('/api/public/book',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),j=await rr.json();if(!rr.ok){if(btn){btn.textContent='CONFIRM RESERVATION';updateConfirmState()}if(j.error==='POLICY_VERSION_CHANGED'){try{sessionStorage.removeItem('moa_terms_accepted_version')}catch{}requireBookingTerms(()=>renderGuestPaymentStep())}$('submitError').textContent=bookingErrorText(j);return}if(j.access_token)try{localStorage.setItem('moa_booking_token_'+String(j.reference).toUpperCase(),j.access_token)}catch{}roomCalendarState.cache={};hydrateRoomCalendars();step(4);let pending=j.status==='PAYMENT_REVIEW',fee=Number((j.security_deposit_required??j.reservation_fee_required)||0),due=Number((j.accommodation_due_at_checkin??j.total)||0);$('bookingMain').innerHTML=`<div class="success reservation-result"><div class="check">${pending?'⌛':'✓'}</div><h3>${pending?'Reservation submitted':'Reservation received'}</h3><p class="muted">${pending?'Your Security Deposit payment proof was uploaded successfully and is waiting for verification.':'Thank you. Keep this reference number for your records.'}</p><div class="ref">${safe(j.reference)}</div><div class="status-result ${pending?'pending':''}">${pending?'DEPOSIT VERIFICATION PENDING':'RESERVATION CONFIRMED'}</div><div class="summary"><div class="summary-row"><span>Base accommodation</span><b>${money(j.base_accommodation??j.subtotal)}</b></div>${Number(j.occupancy_surcharge)>0?`<div class="summary-row"><span>Occupancy / extra pax charges</span><b>+${money(j.occupancy_surcharge)}</b></div>`:''}<div class="summary-row"><span>Accommodation subtotal</span><b>${money(j.subtotal)}</b></div>${j.discount_amount>0?`<div class="summary-row discount-line"><span>LESS: ${safe(j.discount_percent)}% LONG-STAY DISCOUNT</span><b>−${money(j.discount_amount)}</b></div>`:''}<div class="summary-row total"><span>FINAL ACCOMMODATION CHARGE</span><b>${money(j.total)}</b></div>${fee>0?`<div class="summary-row fee-line"><span>RESERVATION FEE / SECURITY DEPOSIT SUBMITTED</span><b>${money(fee)}</b></div><div class="summary-row balance-line"><span>ACCOMMODATION DUE AT CHECK-IN</span><b>${money(due)}</b></div>`:''}<div class="summary-row"><span>Stay</span><span>${bookingState.checkin} → ${bookingState.checkout} (${j.nights||bookingState.nights} nights)<br><small>${hotelStayTimes(bookingState.checkin,bookingState.checkout)}</small></span></div></div>${pending?`<div class="pending-message"><b>What happens next?</b><br>The property will verify the uploaded receipt. Once approved, the ${money(fee)} payment will be held as your Security Deposit and your reservation will be confirmed. The full accommodation charge remains payable upon check-in. The Security Deposit is refundable after checkout inspection, less verified damages.</div>`:''}<button class="primary" onclick="closeOverlay('bookingOverlay')">DONE</button></div>`}
+
+/* ===== Resilience: draft retention + offline queue + idempotent submit =====
+   Owner-approved 2027-01-02. Behaviour:
+   - Booking draft (no receipt file/data, no tokens/passwords) is saved to
+     localStorage for 24h on every input and restored after reload/reconnect.
+   - One idempotency_key per booking attempt. The full submit body (incl.
+     receipt image) is written to an IndexedDB offline queue BEFORE the POST,
+     then replayed with the SAME key on reconnect/boot/Background Sync.
+     The backend stores the key uniquely and returns the original
+     reservation on replay, so a lost response can never duplicate the
+     reservation or its deposit/payment.
+   - While a queued attempt's outcome is unknown the form is locked:
+     editing into a "new" booking with a fresh key could duplicate a
+     booking the server already committed. It unlocks only on a definitive
+     success/failure/price-change answer. */
+var BOOKING_DRAFT_KEY='moa_booking_draft_v1';
+var BOOKING_DRAFT_TTL_MS=24*60*60*1000;
+var BOOKING_IDB_NAME='moa-booking-resilience';
+var bookingMemoryQueue=null;
+var bookingReplayInFlight=false;
+var bookingReplayTimer=null;
+function newIdempotencyKey(){
+  try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID()}catch(e){}
+  var a=new Uint8Array(16);
+  try{crypto.getRandomValues(a)}catch(e){for(var i=0;i<16;i++)a[i]=Math.floor(Math.random()*256)}
+  return 'bk-'+Array.from(a,function(x){return x.toString(16).padStart(2,'0')}).join('');
+}
+function loadBookingDraft(){
+  try{
+    var d=JSON.parse(localStorage.getItem(BOOKING_DRAFT_KEY)||'null');
+    if(!d||typeof d!=='object')return null;
+    if(!d.at||Date.now()-d.at>BOOKING_DRAFT_TTL_MS){localStorage.removeItem(BOOKING_DRAFT_KEY);return null}
+    if(d.checkin&&typeof manilaToday==='function'&&d.checkin<manilaToday()&&!d.attempted){localStorage.removeItem(BOOKING_DRAFT_KEY);return null}
+    return d;
+  }catch(e){return null}
+}
+function saveBookingDraft(patch){
+  try{
+    var d=loadBookingDraft()||{};
+    var fields=['idempotency_key','roomId','room_name','checkin','checkout','guests','rooms','occupancy','companion_guests','guest_name','email','phone','notes','payment_method','payment_details','payment_reference','attempted','attempted_ever','expected_total','expected_fee'];
+    fields.forEach(function(k){if(patch&&Object.prototype.hasOwnProperty.call(patch,k))d[k]=patch[k]});
+    if(!d.idempotency_key)d.idempotency_key=newIdempotencyKey();
+    d.at=Date.now();
+    localStorage.setItem(BOOKING_DRAFT_KEY,JSON.stringify(d));
+    return d;
+  }catch(e){return null}
+}
+function clearBookingDraft(){
+  try{localStorage.removeItem(BOOKING_DRAFT_KEY)}catch(e){}
+  hideBookingDraftBanner();
+}
+function ensureIdempotencyKey(){
+  var d=loadBookingDraft();
+  if(d&&d.idempotency_key)return d.idempotency_key;
+  d=saveBookingDraft({});
+  return d?d.idempotency_key:newIdempotencyKey();
+}
+function collectBookingDraftFromForm(){
+  var d=loadBookingDraft()||{};
+  var roomId=(bookingState&&bookingState.room&&bookingState.room.id)||(bookingState&&bookingState.roomId)||d.roomId||null;
+  var checkin=(bookingState&&bookingState.checkin)||d.checkin||null;
+  var checkout=(bookingState&&bookingState.checkout)||d.checkout||null;
+  /* A materially different stay before any submit attempt is a new attempt
+     and gets a fresh key. After an attempt the key must never rotate until
+     the outcome is known (see header note). */
+  var changed=(d.roomId&&roomId&&d.roomId!==roomId)||(d.checkin&&checkin&&d.checkin!==checkin)||(d.checkout&&checkout&&d.checkout!==checkout);
+  var patch={
+    roomId:roomId,
+    room_name:(bookingState&&bookingState.room&&bookingState.room.name)||d.room_name||null,
+    checkin:checkin,checkout:checkout,
+    guests:(bookingState&&bookingState.guests)||d.guests||null,
+    rooms:(bookingState&&bookingState.rooms)||d.rooms||1,
+    occupancy:(bookingState&&bookingState.occupancy)||d.occupancy||null,
+    companion_guests:(typeof readVisibleCompanionInputs==='function'&&document.querySelector('.companion-card'))?readVisibleCompanionInputs():(bookingState&&bookingState.companion_guests)||d.companion_guests||[]
+  };
+  if(changed&&!d.attempted_ever)patch.idempotency_key=newIdempotencyKey();
+  if($('bn'))patch.guest_name=$('bn').value;
+  if($('be'))patch.email=$('be').value;
+  if($('bp'))patch.phone=$('bp').value;
+  if($('bnotes'))patch.notes=$('bnotes').value;
+  if($('bpay'))patch.payment_method=$('bpay').value;
+  if($('otherPaymentDetails'))patch.payment_details=$('otherPaymentDetails').value;
+  if($('paymentReference'))patch.payment_reference=$('paymentReference').value;
+  if($('quickGuests'))patch.guests=+$('quickGuests').value||patch.guests;
+  return saveBookingDraft(patch);
+}
+/* --- IndexedDB offline queue (receipt image lives here, never localStorage) --- */
+function bookingIdbOpen(){
+  return new Promise(function(resolve){
+    try{
+      if(!window.indexedDB)return resolve(null);
+      var req=indexedDB.open(BOOKING_IDB_NAME,1);
+      req.onupgradeneeded=function(){
+        var db=req.result;
+        if(!db.objectStoreNames.contains('queue'))db.createObjectStore('queue',{keyPath:'idempotency_key'});
+        if(!db.objectStoreNames.contains('results'))db.createObjectStore('results',{keyPath:'idempotency_key'});
+      };
+      req.onsuccess=function(){resolve(req.result)};
+      req.onerror=function(){resolve(null)};
+    }catch(e){resolve(null)}
+  });
+}
+function bookingIdbTx(store,mode,fn){
+  return bookingIdbOpen().then(function(db){
+    if(!db)return null;
+    return new Promise(function(resolve){
+      try{
+        var tx=db.transaction(store,mode),os=tx.objectStore(store),req=fn(os);
+        tx.oncomplete=function(){resolve(req?req.result:null)};
+        tx.onerror=function(){resolve(null)};
+        tx.onabort=function(){resolve(null)};
+      }catch(e){resolve(null)}
+    });
+  });
+}
+function bookingQueuePut(entry){
+  bookingMemoryQueue=entry;
+  return bookingIdbTx('queue','readwrite',function(os){return os.put(entry)}).then(function(){
+    try{
+      if('serviceWorker' in navigator&&navigator.serviceWorker.ready){
+        navigator.serviceWorker.ready.then(function(reg){
+          if(reg&&reg.sync&&reg.sync.register)reg.sync.register('hotel-booking-replay').catch(function(){});
+        }).catch(function(){});
+      }
+    }catch(e){}
+    return entry;
+  });
+}
+function bookingQueueAll(){
+  return bookingIdbTx('queue','readonly',function(os){return os.getAll()}).then(function(rows){
+    if(Array.isArray(rows)&&rows.length)return rows;
+    return bookingMemoryQueue?[bookingMemoryQueue]:[];
+  });
+}
+function bookingQueueDelete(key){
+  if(bookingMemoryQueue&&bookingMemoryQueue.idempotency_key===key)bookingMemoryQueue=null;
+  return bookingIdbTx('queue','readwrite',function(os){return os.delete(key)});
+}
+function bookingResultsAll(){
+  return bookingIdbTx('results','readonly',function(os){return os.getAll()}).then(function(rows){
+    return Array.isArray(rows)?rows:[];
+  });
+}
+function bookingResultDelete(key){
+  return bookingIdbTx('results','readwrite',function(os){return os.delete(key)});
+}
+function fetchWithTimeout(url,opts,ms){
+  opts=opts||{};
+  if(typeof AbortController==='undefined')return apiFetch(url,opts);
+  var ctl=new AbortController(),timer=setTimeout(function(){ctl.abort()},ms||20000);
+  var o={};Object.keys(opts).forEach(function(k){o[k]=opts[k]});o.signal=ctl.signal;
+  return apiFetch(url,o).finally(function(){clearTimeout(timer)});
+}
+/* One attempt: re-verify live price, then POST with the same key.
+   Outcomes: success | failed (definitive 4xx) | price_changed | retry
+   (network/timeout/429/5xx: outcome unknown, keep the queue entry). */
+async function attemptQueuedBooking(entry){
+  var body=entry.body;
+  try{
+    var qr=await fetchWithTimeout('/api/public/quote',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({room_type_id:body.room_type_id,checkin:body.checkin,checkout:body.checkout,rooms:body.rooms,occupancy:body.occupancy})},15000);
+    var qj=await qr.json().catch(function(){return {}});
+    if(!qr.ok){
+      if(qr.status===429||qr.status>=500)return {outcome:'retry'};
+      return {outcome:'failed',json:qj,message:qj.message||qj.error||'Unable to verify the current rate.'};
+    }
+    if(entry.expected_total!=null&&Math.abs(Number(qj.total)-Number(entry.expected_total))>.01)return {outcome:'price_changed',quote:qj};
+    if(entry.expected_fee!=null&&Math.abs(Number(qj.reservation_fee_required||0)-Number(entry.expected_fee))>.01)return {outcome:'price_changed',quote:qj};
+  }catch(e){return {outcome:'retry'}}
+  try{
+    var rr=await fetchWithTimeout('/api/public/book',{method:'POST',headers:{'content-type':'application/json','Idempotency-Key':entry.idempotency_key},body:JSON.stringify(body)},25000);
+    var j=await rr.json().catch(function(){return {}});
+    if(rr.ok)return {outcome:'success',json:j};
+    if(rr.status===429||rr.status>=500)return {outcome:'retry'};
+    return {outcome:'failed',json:j};
+  }catch(e){return {outcome:'retry'}}
+}
+function lockBookingForm(locked){
+  window.__bookingQueueLocked=!!locked;
+  var main=$('bookingMain');if(!main)return;
+  main.querySelectorAll('input,select,textarea').forEach(function(el){
+    if(locked){el.disabled=true;el.setAttribute('data-resilience-locked','1')}
+    else if(el.getAttribute('data-resilience-locked')){el.disabled=false;el.removeAttribute('data-resilience-locked')}
+  });
+  var btn=$('confirmReservationBtn');
+  if(btn&&locked){btn.disabled=true;btn.setAttribute('aria-disabled','true');btn.textContent='CONFIRMING…'}
+  if(btn&&!locked){btn.textContent='CONFIRM RESERVATION';if(typeof updateConfirmState==='function')updateConfirmState()}
+}
+function bookingPendingMessage(){
+  return 'Connection interrupted — your booking details and receipt are saved on this device and will be submitted automatically with the same attempt when the connection returns. Please do not submit or pay again.';
+}
+function showBookingDraftBanner(text){
+  try{
+    var b=document.getElementById('bookingDraftBanner');
+    if(!b){
+      b=document.createElement('div');b.id='bookingDraftBanner';b.setAttribute('role','status');
+      b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;background:#0d1b1e;color:#fff;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.45;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start';
+      var span=document.createElement('span');span.id='bookingDraftBannerText';span.style.flex='1';
+      var x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Dismiss');
+      x.style.cssText='background:none;border:0;color:#fff;font-size:15px;cursor:pointer;padding:0 2px';
+      x.onclick=function(){hideBookingDraftBanner()};
+      b.appendChild(span);b.appendChild(x);document.body.appendChild(b);
+    }
+    document.getElementById('bookingDraftBannerText').textContent=text;
+    b.style.display='flex';
+  }catch(e){}
+}
+function hideBookingDraftBanner(){
+  try{var b=document.getElementById('bookingDraftBanner');if(b)b.style.display='none'}catch(e){}
+}
+async function handleBookingAttemptResult(entry,result,fromSubmit){
+  var key=entry.idempotency_key;
+  if(result.outcome==='success'){
+    await bookingQueueDelete(key);await bookingResultDelete(key);
+    clearBookingDraft();lockBookingForm(false);
+    if(result.json&&result.json.access_token){try{localStorage.setItem('moa_booking_token_'+String(result.json.reference).toUpperCase(),result.json.access_token)}catch(e){}}
+    var overlayOpen=typeof bookingOverlayOpen==='function'&&bookingOverlayOpen();
+    if(fromSubmit||overlayOpen){renderBookingSuccess(result.json,entry.body)}
+    else showBookingDraftBanner('Your reservation was confirmed automatically. Reference: '+result.json.reference+' — keep it for your records.');
+    return result;
+  }
+  if(result.outcome==='price_changed'){
+    await bookingQueueDelete(key);await bookingResultDelete(key);
+    saveBookingDraft({attempted:false});
+    lockBookingForm(false);
+    if(result.quote&&bookingState&&bookingState.room){
+      bookingState.pricing=result.quote;bookingState.total=result.quote.total;
+      if(typeof applyGuestPricing==='function')applyGuestPricing(result.quote,true);
+    }
+    var msg='The live price or Security Deposit requirement changed. Review the updated itemized amount, then submit again.';
+    if($('submitError'))$('submitError').textContent=msg;else showBookingDraftBanner(msg);
+    if(typeof updateConfirmState==='function')updateConfirmState();
+    return result;
+  }
+  if(result.outcome==='failed'){
+    await bookingQueueDelete(key);await bookingResultDelete(key);
+    saveBookingDraft({attempted:false});
+    lockBookingForm(false);
+    var j=result.json||{};
+    if(j.error==='POLICY_VERSION_CHANGED'){
+      try{sessionStorage.removeItem('moa_terms_accepted_version')}catch(e){}
+      if(typeof requireBookingTerms==='function')requireBookingTerms(function(){renderGuestPaymentStep()});
+    }
+    var text=result.message||(typeof bookingErrorText==='function'?bookingErrorText(j):(j.message||j.error||'Booking could not be completed.'));
+    if($('submitError'))$('submitError').textContent=text;else showBookingDraftBanner(text);
+    if(typeof updateConfirmState==='function')updateConfirmState();
+    return result;
+  }
+  /* retry: outcome unknown. Keep queue + draft, stay locked, back off. */
+  entry.attempts=(entry.attempts||0)+1;
+  await bookingQueuePut(entry);
+  saveBookingDraft({attempted:true,attempted_ever:true});
+  lockBookingForm(true);
+  if($('submitError'))$('submitError').textContent=bookingPendingMessage();
+  showBookingDraftBanner(bookingPendingMessage());
+  scheduleBookingReplay(Math.min(60000,3000*Math.pow(2,Math.min(entry.attempts,5))));
+  return result;
+}
+function scheduleBookingReplay(delayMs){
+  if(bookingReplayTimer)clearTimeout(bookingReplayTimer);
+  bookingReplayTimer=setTimeout(function(){replayBookingQueue('timer')},delayMs||5000);
+}
+async function processBookingQueueResults(){
+  var rows=await bookingResultsAll();
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    var entry={idempotency_key:r.idempotency_key,body:r.body||{},attempts:r.attempts||0};
+    var result=r.outcome==='success'?{outcome:'success',json:r.json}
+      :r.outcome==='price_changed'?{outcome:'price_changed',quote:r.quote}
+      :{outcome:'failed',json:r.json,message:r.message};
+    await handleBookingAttemptResult(entry,result,false);
+  }
+  return rows.length;
+}
+async function replayBookingQueue(reason){
+  if(bookingReplayInFlight)return;
+  bookingReplayInFlight=true;
+  try{
+    await processBookingQueueResults();
+    var entries=await bookingQueueAll();
+    for(var i=0;i<entries.length;i++){
+      var entry=entries[i];
+      if(entry.queued_at&&Date.now()-entry.queued_at>BOOKING_DRAFT_TTL_MS){
+        await bookingQueueDelete(entry.idempotency_key);
+        saveBookingDraft({attempted:false});
+        lockBookingForm(false);
+        showBookingDraftBanner('Your saved booking attempt expired after 24 hours without a connection. Your details are still saved — please review and submit again. If you already received a reference by text, do not submit again.');
+        continue;
+      }
+      var result=await attemptQueuedBooking(entry);
+      await handleBookingAttemptResult(entry,result,false);
+    }
+  }catch(e){/* replay is best-effort; next trigger retries */}
+  bookingReplayInFlight=false;
+}
+function restoreBookingDraftIntoForm(){
+  var d=loadBookingDraft();
+  if(!d){return}
+  var roomId=bookingState&&bookingState.room&&bookingState.room.id;
+  var matches=!d.roomId||!roomId||d.roomId===roomId;
+  if(matches){
+    if($('bn')&&d.guest_name)$('bn').value=d.guest_name;
+    if($('be')&&d.email)$('be').value=d.email;
+    if($('bp')&&d.phone)$('bp').value=d.phone;
+    if($('bnotes')&&d.notes)$('bnotes').value=d.notes;
+    if(Array.isArray(d.occupancy)){
+      d.occupancy.forEach(function(o,i){
+        var a=document.querySelector('.occ-adults[data-i="'+i+'"]'),y=document.querySelector('.occ-young[data-i="'+i+'"]'),ol=document.querySelector('.occ-older[data-i="'+i+'"]');
+        if(a&&o.adults!=null)a.value=o.adults;
+        if(y&&o.young_children!=null)y.value=o.young_children;
+        if(ol&&o.older_children!=null)ol.value=o.older_children;
+      });
+      if(typeof syncCompanionGuests==='function')syncCompanionGuests();
+    }
+    if(Array.isArray(d.companion_guests)){
+      document.querySelectorAll('.companion-card').forEach(function(card,i){
+        var c=d.companion_guests[i];if(!c)return;
+        var n=card.querySelector('.companion-name'),a=card.querySelector('.companion-age');
+        if(n&&c.name)n.value=c.name;
+        if(a&&c.age!==undefined&&c.age!==null&&c.age!=='')a.value=c.age;
+      });
+    }
+    if($('bpay')&&d.payment_method){
+      $('bpay').value=d.payment_method;
+      if(typeof paymentMethodChanged==='function')paymentMethodChanged();
+      if($('otherPaymentDetails')&&d.payment_details)$('otherPaymentDetails').value=d.payment_details;
+      if($('paymentReference')&&d.payment_reference)$('paymentReference').value=d.payment_reference;
+    }
+    var note=$('draftRestoreNote');
+    if(note&&(d.guest_name||d.email||d.phone)){
+      note.textContent=d.attempted?bookingPendingMessage():'Saved booking details restored. For your security the receipt image is not kept in the draft — please attach it again before confirming.';
+    }
+  }
+  collectBookingDraftFromForm();
+  if(d.attempted){
+    lockBookingForm(true);
+    replayBookingQueue('restore');
+  }
+}
+function restoreBookingDraftOnLoad(){
+  var d=loadBookingDraft();
+  if(d&&d.roomId&&d.checkin&&d.checkout){
+    try{
+      roomCalendarState.selection[d.roomId]={start:d.checkin,end:d.checkout};
+      bookingState=Object.assign({},bookingState,{roomId:d.roomId,checkin:d.checkin,checkout:d.checkout,guests:d.guests||bookingState.guests,rooms:d.rooms||1,occupancy:d.occupancy||null,companion_guests:d.companion_guests||[]});
+      if($('ci'))$('ci').value=d.checkin;
+      if($('co'))$('co').value=d.checkout;
+      if($('guests')&&d.guests)$('guests').value=d.guests;
+      if(typeof hydrateRoomCalendars==='function')hydrateRoomCalendars();
+    }catch(e){}
+    if(d.attempted)showBookingDraftBanner(bookingPendingMessage());
+    else if(d.guest_name||d.email)showBookingDraftBanner('Saved booking details restored — choose your room and dates to continue; your guest details are kept.');
+  }
+  replayBookingQueue('boot');
+}
+document.addEventListener('input',function(e){
+  var t=e.target;
+  if(t&&(t.closest&&t.closest('#bookingMain')))collectBookingDraftFromForm();
+});
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t&&(t.closest&&t.closest('#bookingMain')))collectBookingDraftFromForm();
+});
+window.addEventListener('online',function(){replayBookingQueue('online')});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)replayBookingQueue('visible')});
+/* ===== End resilience ===== */
+
+function renderBookingSuccess(j,body){
+  if(j.access_token)try{localStorage.setItem('moa_booking_token_'+String(j.reference).toUpperCase(),j.access_token)}catch(e){}
+  var stayCheckin=(body&&body.checkin)||bookingState.checkin,stayCheckout=(body&&body.checkout)||bookingState.checkout;
+  roomCalendarState.cache={};hydrateRoomCalendars();step(4);let pending=j.status==='PAYMENT_REVIEW',fee=Number((j.security_deposit_required??j.reservation_fee_required)||0),due=Number((j.accommodation_due_at_checkin??j.total)||0);$('bookingMain').innerHTML=`<div class="success reservation-result"><div class="check">${pending?'⌛':'✓'}</div><h3>${pending?'Reservation submitted':'Reservation received'}</h3><p class="muted">${pending?'Your Security Deposit payment proof was uploaded successfully and is waiting for verification.':'Thank you. Keep this reference number for your records.'}</p><div class="ref">${safe(j.reference)}</div><div class="status-result ${pending?'pending':''}">${pending?'DEPOSIT VERIFICATION PENDING':'RESERVATION CONFIRMED'}</div><div class="summary"><div class="summary-row"><span>Base accommodation</span><b>${money(j.base_accommodation??j.subtotal)}</b></div>${Number(j.occupancy_surcharge)>0?`<div class="summary-row"><span>Occupancy / extra pax charges</span><b>+${money(j.occupancy_surcharge)}</b></div>`:''}<div class="summary-row"><span>Accommodation subtotal</span><b>${money(j.subtotal)}</b></div>${j.discount_amount>0?`<div class="summary-row discount-line"><span>LESS: ${safe(j.discount_percent)}% LONG-STAY DISCOUNT</span><b>−${money(j.discount_amount)}</b></div>`:''}<div class="summary-row total"><span>FINAL ACCOMMODATION CHARGE</span><b>${money(j.total)}</b></div>${fee>0?`<div class="summary-row fee-line"><span>RESERVATION FEE / SECURITY DEPOSIT SUBMITTED</span><b>${money(fee)}</b></div><div class="summary-row balance-line"><span>ACCOMMODATION DUE AT CHECK-IN</span><b>${money(due)}</b></div>`:''}<div class="summary-row"><span>Stay</span><span>${stayCheckin} → ${stayCheckout} (${j.nights||bookingState.nights} nights)<br><small>${hotelStayTimes(stayCheckin,stayCheckout)}</small></span></div></div>${pending?`<div class="pending-message"><b>What happens next?</b><br>The property will verify the uploaded receipt. Once approved, the ${money(fee)} payment will be held as your Security Deposit and your reservation will be confirmed. The full accommodation charge remains payable upon check-in. The Security Deposit is refundable after checkout inspection, less verified damages.</div>`:''}<button class="primary" onclick="closeOverlay('bookingOverlay')">DONE</button></div>`}
+async function submitBooking(){let dp=directPolicyFromSite(),occ=readOccupancy(false),gate=bookingConfirmationValidity();if(!gate.valid){updateConfirmState();if(!termsAccepted())requireBookingTerms(()=>updateConfirmState());$('submitError').textContent=gate.message;return}let companions=readCompanionGuests(occ.guest_count);if(!companions.valid){$('submitError').textContent=companions.error;updateConfirmState();return}bookingState.occupancy=occ.occupancy;bookingState.companion_guests=companions.companions;let body={room_type_id:bookingState.room.id,guest_name:$('bn').value.trim(),email:$('be').value.trim(),phone:$('bp').value.trim(),checkin:bookingState.checkin,checkout:bookingState.checkout,guests:occ.guest_count,rooms:bookingState.rooms,occupancy:occ.occupancy,companion_guests:companions.companions,payment_method:$('bpay')?.value||'PAY_AT_PROPERTY',payment_details:$('otherPaymentDetails')?.value?.trim()||'',payment_reference:$('paymentReference')?.value?.trim()||'',policy_accepted:true,policy_version:dp.terms_version,notes:$('bnotes').value,idempotency_key:ensureIdempotencyKey()};if(!body.guest_name||!body.email||!body.phone){$('submitError').textContent='Complete the required guest details.';return}if(dp.enabled){let f=$('receiptFile')?.files?.[0];if(!body.payment_method){$('submitError').textContent='Select a payment method.';return}if(body.payment_method==='OTHER'&&(!body.payment_details||!body.payment_reference)){$('submitError').textContent='For Other payment, specify the payment method/details and reference number.';return}if(!f){$('submitError').textContent='Upload the Security Deposit payment receipt before confirming your reservation.';return}if(f.size>5*1024*1024){$('submitError').textContent='Receipt image must be 5 MB or smaller.';return}body.receiptData=await optimizedReceiptData(f);body.receiptName=f.name}collectBookingDraftFromForm();saveBookingDraft({attempted:true,attempted_ever:true,expected_total:bookingState.pricing?bookingState.pricing.total:null,expected_fee:bookingState.pricing?bookingState.pricing.reservation_fee_required:null});let entry={idempotency_key:body.idempotency_key,body:body,expected_total:bookingState.pricing?bookingState.pricing.total:null,expected_fee:bookingState.pricing?bookingState.pricing.reservation_fee_required:null,queued_at:Date.now(),attempts:0};await bookingQueuePut(entry);let btn=$('confirmReservationBtn');if(btn){btn.disabled=true;btn.textContent='SUBMITTING…'}lockBookingForm(true);let result=await attemptQueuedBooking(entry);await handleBookingAttemptResult(entry,result,true)}
 
 function openLookup(){openOverlay('lookupOverlay');$('lookupResult').innerHTML='';setTimeout(()=>$('lookupRef').focus(),100)}
 async function lookupBooking(){let ref=$('lookupRef').value.trim(),phone=$('lookupPhone')?.value.trim()||'';if(!ref)return;let token='';try{token=localStorage.getItem('moa_booking_token_'+ref.toUpperCase())||''}catch{}if(!token&&!phone){$('lookupResult').innerHTML='<p style="color:#a00">Enter the mobile number used during booking.</p>';return}let q=new URLSearchParams({_ : Date.now()});if(token)q.set('token',token);if(phone)q.set('phone',phone);let r=await apiFetch('/api/public/booking/'+encodeURIComponent(ref)+'?'+q.toString()),j=await r.json();if(!r.ok){let txt=j.error==='BOOKING_ACCESS_VERIFICATION_REQUIRED'?'Booking verification failed. Check the reference and mobile number used during reservation.':j.error==='RATE_LIMITED'?'Too many lookup attempts. Please wait and try again.':'Reservation not found or the verification details do not match.';$('lookupResult').innerHTML='<p style="color:#a00">'+safe(txt)+'</p>';return}activeLookup={reference:j.reference,phone};let newPolicy=j.financial_policy==='SECURITY_DEPOSIT_V1',fee=Number((j.security_deposit_required??j.reservation_fee_required)||0),message=j.status==='PAYMENT_REVIEW'?'<div class="pending-message"><b>WAITING FOR DEPOSIT VERIFICATION.</b> Your payment proof is under verification. You will receive an SMS once approved.</div>':j.status==='CONFIRMED'?'<div class="confirmed-message"><b>RESERVATION CONFIRMED.</b> Your booking is successfully reserved.</div>':['PAYMENT_REJECTED','EXPIRED'].includes(j.status)?`<div class="pending-message rejected"><b>${j.status==='EXPIRED'?'PAYMENT REVIEW HOLD EXPIRED':'PAYMENT COULD NOT BE VERIFIED'}.</b> ${safe(j.rejection_reason||'Please submit a valid payment receipt or contact MOA Staycation.')}</div>`:'';let financial=newPolicy?`<div class="summary-row total"><span>FINAL ACCOMMODATION CHARGE</span><b>${money(j.total)}</b></div><div class="summary-row"><span>Accommodation paid</span><b>${money(j.accommodation_paid)}</b></div><div class="summary-row balance-line"><span>ACCOMMODATION DUE AT CHECK-IN</span><b>${money(j.accommodation_balance)}</b></div>${fee>0?`<div class="summary-row fee-line"><span>RESERVATION FEE / SECURITY DEPOSIT</span><b>${money(fee)}</b></div><div class="summary-row"><span>Deposit status</span><b>${safe(j.security_deposit_status||'PENDING')}</b></div>`:''}${Number(j.damage_amount)>0?`<div class="summary-row"><span>Verified damage</span><b>${money(j.damage_amount)}</b></div><div class="summary-row"><span>Deposit applied to damage</span><b>${money(j.deposit_applied_to_damage)}</b></div>`:''}${Number(j.security_deposit_refunded)>0?`<div class="summary-row"><span>Security Deposit refunded</span><b>${money(j.security_deposit_refunded)}</b></div>`:''}${Number(j.excess_damage_due)>0?`<div class="summary-row fee-line"><span>EXCESS DAMAGE DUE</span><b>${money(j.excess_damage_due)}</b></div>`:''}`:`<div class="summary-row total"><span>FINAL ACCOMMODATION CHARGE</span><b>${money(j.total)}</b></div>${fee>0?`<div class="summary-row"><span>Reservation fee</span><b>${money(fee)} • ${safe(j.reservation_fee_status)}</b></div>`:''}<div class="summary-row balance-line"><span>REMAINING BALANCE</span><b>${money(j.balance)}</b></div>`;$('lookupResult').innerHTML=`${message}<div class="summary"><div class="summary-row"><span>Guest</span><b>${safe(j.guest_name)}</b></div><div class="summary-row"><span>Room</span><span>${safe(j.room_name)}</span></div><div class="summary-row"><span>Stay</span><span>${j.checkin} → ${j.checkout} (${j.nights} nights)<br><small>${hotelStayTimes(j.checkin,j.checkout)}</small></span></div><div class="summary-row"><span>Status</span><b>${safe(j.status)}</b></div><div class="summary-row"><span>Base accommodation</span><b>${money(j.base_accommodation??j.subtotal)}</b></div>${Number(j.occupancy_surcharge)>0?`<div class="summary-row"><span>Occupancy / extra pax charges</span><b>+${money(j.occupancy_surcharge)}</b></div>`:''}${Number(j.occupancy_surcharge)>0&&j.discount_amount>0&&j.subtotal!=null?`<div class="summary-row"><span>Accommodation subtotal</span><b>${money(j.subtotal)}</b></div>`:''}${j.discount_amount>0?`<div class="summary-row discount-line"><span>LESS: ${safe(j.discount_percent)}% LONG-STAY DISCOUNT</span><b>−${money(j.discount_amount)}</b></div>`:''}${financial}</div>${['PAYMENT_REJECTED','EXPIRED'].includes(j.status)&&j.source==='DIRECT'?`<div class="reupload-box"><h4>Submit a new Security Deposit payment receipt</h4><input id="reReceipt" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><button class="primary" style="margin-top:12px" onclick="reuploadReceipt('${safe(j.reference)}','${safe(j.payment_method||'')}')">UPLOAD NEW RECEIPT</button><div id="reuploadMsg" class="muted"></div></div>`:''}`}
@@ -694,7 +1064,7 @@ function bookCalendarSelection(roomId){return openQuickBook(roomId)}
 setTimeout(()=>{updateRoomSearchStatus();renderOffers()},0);
 /* ===== End room-first consolidated flow ===== */
 
-boot().then(()=>{startPricingWatch();startLiveSocket()});
+boot().then(()=>{startPricingWatch();startLiveSocket();restoreBookingDraftOnLoad()});
 if('serviceWorker' in navigator){window.addEventListener('load',async()=>{try{let reg=await navigator.serviceWorker.register('./service-worker.js',{updateViaCache:'none'});await reg.update().catch(()=>{})}catch{}});}
 
 function updatePublicNetworkState(){
