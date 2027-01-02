@@ -881,4 +881,72 @@ function updateCheckOutSettlement(){let x=(window.TENANTS||[]).find(r=>r.id===ch
 async function confirmCheckOut(id){let x=(window.TENANTS||[]).find(r=>r.id===id),newPolicy=isSecurityPolicy(x);if(!x||x.status!=='CHECKED_IN')return;let has=$('coDamage').value==='YES',o={has_damage:has?1:0};if(!newPolicy){if(has){o.damage_description=$('coDamageDesc').value.trim();o.damage_amount=+$('coDamageAmount').value||0;o.method=$('coMethod').value;o.reference=$('coRef')?.value.trim()||'';if(!o.damage_description)return alert('Describe the verified damage.');if(!(o.damage_amount>0))return alert('Enter the damage charge amount.')}if(!confirm('Complete checkout?'))return;let [r,j]=await api('/api/admin/reservations/'+id+'/check-out',jopt('POST',o));if(!r.ok)return alert(j.message||j.error||'Unable to complete checkout.');closeModal();return page('tenants')}let dep=Number(x.security_deposit_received||x.security_deposit_held||0),damage=has?Math.max(0,+$('coDamageAmount').value||0):0,refund=Math.max(0,dep-damage),excess=Math.max(0,damage-dep);if(has){o.damage_description=$('coDamageDesc').value.trim();o.damage_amount=damage;if(!o.damage_description)return alert('Describe the verified damage.');if(!(damage>0))return alert('Enter the verified damage cost.')}if(refund>0){o.refund_method=$('coRefundMethod')?.value||'';o.refund_reference=$('coRefundRef')?.value.trim()||'';if(!o.refund_method)return alert('Select the Security Deposit refund method.')}if(excess>0){o.excess_payment_amount=excess;o.method=$('coMethod')?.value||'';o.reference=$('coRef')?.value.trim()||'';if(!o.method)return alert(`The guest must pay the excess damage balance of ${money(excess)}. Select the payment method.`)}let text=excess>0?`Verified damage is ${money(damage)}. Apply the full ${money(dep)} Security Deposit and confirm the guest has paid the remaining ${money(excess)} in full?`:refund>0?`Complete checkout and record the Security Deposit refund of ${money(refund)}?`:`Complete checkout? The full Security Deposit is applied to verified damage.`;if(!confirm(text))return;let [r,j]=await api('/api/admin/reservations/'+id+'/check-out',jopt('POST',o));if(!r.ok)return alert(j.message||j.error||'Unable to complete checkout.');alert(`Checkout complete. Deposit applied to damage: ${money(j.deposit_applied_to_damage||0)}. Deposit refunded: ${money(j.security_deposit_refunded||0)}.${Number(j.excess_damage_paid)>0?' Excess damage paid by guest: '+money(j.excess_damage_paid)+'.':''}`);closeModal();page('tenants')}
 
 async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===id),newPolicy=isSecurityPolicy(x),msg=newPolicy?'Approve this receipt only after verifying the actual receiving account. The payment will be held as the Security Deposit and will NOT reduce the accommodation balance. Continue?':'Approve this reservation-fee receipt after checking the actual receiving account?';if(!confirm(msg))return;let [r,j]=await api('/api/admin/reservations/'+id+'/verify-payment',jopt('POST',{action:'APPROVE'}));if(!r.ok)return alert(j.message||j.error||'Unable to approve payment.');alert(newPolicy?`Security Deposit verified and reservation confirmed. Full accommodation due at check-in: ${money(j.accommodation_balance||0)}.`:'Reservation fee verified and reservation confirmed.');closeModal();page('reservations')}
-</script></body></html>
+</script><script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true,title:'Please wait, proceeding\u2026',message:'Connecting to the booking system. Your login will continue automatically once it is back \u2014 please do not close or submit again.'};</script>
+<script>
+/* Please-wait loading overlay: booking/admin startup while backend is down.
+   Polls health, shows overlay, auto-resumes when backend returns.
+   Config: window.__RESILIENCE_LOADING__={healthUrl,title,message,reloadOnResume}
+   Admin login: if user attempts login while down, overlay stays and the
+   login button is re-clicked once when backend returns (credentials stay
+   in the form only, never stored). */
+(function(){
+  'use strict';
+  var cfg=window.__RESILIENCE_LOADING__||{};
+  var healthUrl=cfg.healthUrl||'/api/health';
+  var overlay=null, wasDown=false, loginAttempted=false, polling=false, dismissed=false, downSince=0;
+  function ensure(){
+    if(overlay) return overlay;
+    overlay=document.createElement('div');
+    overlay.id='resilienceLoadingOverlay';
+    overlay.setAttribute('role','status'); overlay.setAttribute('aria-live','polite');
+    overlay.style.cssText='position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(8,20,24,.72);backdrop-filter:blur(3px);padding:20px';
+    overlay.innerHTML='<div style="background:#fff;color:#10222a;border-radius:18px;padding:28px 24px;max-width:340px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);font-family:system-ui,sans-serif">'
+      +'<div style="width:44px;height:44px;margin:0 auto 16px;border-radius:50%;border:5px solid #d7e6e2;border-top-color:#0f766e;animation:rlspin 0.9s linear infinite"></div>'
+      +'<style>@keyframes rlspin{to{transform:rotate(360deg)}}</style>'
+      +'<div style="font-size:19px;font-weight:800;margin-bottom:8px">'+(cfg.title||'Please wait, proceeding…')+'</div>'
+      +'<div style="font-size:14px;line-height:1.55;color:#47606a">'+(cfg.message||'Connecting to the booking system. Your details are saved on this device and will continue automatically — please do not close or submit again.')+'</div>'
+      +'<button id="resilienceLoadingContinue" type="button" style="display:none;margin-top:16px;border:0;border-radius:10px;padding:10px 16px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">Continue anyway</button>'
+      +'</div>';
+    overlay.querySelector('#resilienceLoadingContinue').addEventListener('click',function(){dismissed=true;hide();});
+    document.body.appendChild(overlay);
+    return overlay;
+  }
+  function show(){ if(dismissed)return; ensure().style.display='flex'; if(!downSince)downSince=Date.now(); if(Date.now()-downSince>12000){var b=document.getElementById('resilienceLoadingContinue'); if(b)b.style.display='inline-block';} }
+  function hide(){ if(overlay) overlay.style.display='none'; }
+  function check(){
+    return fetch(healthUrl,{cache:'no-store'}).then(function(r){return r.ok}).catch(function(){return false});
+  }
+  function poll(){
+    if(polling) return; polling=true;
+    check().then(function(ok){
+      polling=false;
+      if(ok){
+        downSince=0; hide();
+        if(wasDown){
+          wasDown=false;
+          document.dispatchEvent(new CustomEvent('resilience:resumed'));
+          if(loginAttempted){
+            loginAttempted=false;
+            var btn=document.querySelector('form button[type=submit],button[type=submit]');
+            if(btn) setTimeout(function(){btn.click()},400);
+          } else if(cfg.reloadOnResume && !sessionStorage.getItem('rl_reloaded')){
+            sessionStorage.setItem('rl_reloaded','1');
+            setTimeout(function(){location.reload()},400);
+          }
+        }
+        setTimeout(poll,15000);
+      } else {
+        wasDown=true; show();
+        setTimeout(poll,2000);
+      }
+    });
+  }
+  document.addEventListener('submit',function(e){
+    check().then(function(ok){ if(!ok){ loginAttempted=true; wasDown=true; show(); } });
+  },true);
+  window.addEventListener('online',poll);
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',poll); else poll();
+})();
+
+</script>
+</body></html>
