@@ -881,7 +881,7 @@ function updateCheckOutSettlement(){let x=(window.TENANTS||[]).find(r=>r.id===ch
 async function confirmCheckOut(id){let x=(window.TENANTS||[]).find(r=>r.id===id),newPolicy=isSecurityPolicy(x);if(!x||x.status!=='CHECKED_IN')return;let has=$('coDamage').value==='YES',o={has_damage:has?1:0};if(!newPolicy){if(has){o.damage_description=$('coDamageDesc').value.trim();o.damage_amount=+$('coDamageAmount').value||0;o.method=$('coMethod').value;o.reference=$('coRef')?.value.trim()||'';if(!o.damage_description)return alert('Describe the verified damage.');if(!(o.damage_amount>0))return alert('Enter the damage charge amount.')}if(!confirm('Complete checkout?'))return;let [r,j]=await api('/api/admin/reservations/'+id+'/check-out',jopt('POST',o));if(!r.ok)return alert(j.message||j.error||'Unable to complete checkout.');closeModal();return page('tenants')}let dep=Number(x.security_deposit_received||x.security_deposit_held||0),damage=has?Math.max(0,+$('coDamageAmount').value||0):0,refund=Math.max(0,dep-damage),excess=Math.max(0,damage-dep);if(has){o.damage_description=$('coDamageDesc').value.trim();o.damage_amount=damage;if(!o.damage_description)return alert('Describe the verified damage.');if(!(damage>0))return alert('Enter the verified damage cost.')}if(refund>0){o.refund_method=$('coRefundMethod')?.value||'';o.refund_reference=$('coRefundRef')?.value.trim()||'';if(!o.refund_method)return alert('Select the Security Deposit refund method.')}if(excess>0){o.excess_payment_amount=excess;o.method=$('coMethod')?.value||'';o.reference=$('coRef')?.value.trim()||'';if(!o.method)return alert(`The guest must pay the excess damage balance of ${money(excess)}. Select the payment method.`)}let text=excess>0?`Verified damage is ${money(damage)}. Apply the full ${money(dep)} Security Deposit and confirm the guest has paid the remaining ${money(excess)} in full?`:refund>0?`Complete checkout and record the Security Deposit refund of ${money(refund)}?`:`Complete checkout? The full Security Deposit is applied to verified damage.`;if(!confirm(text))return;let [r,j]=await api('/api/admin/reservations/'+id+'/check-out',jopt('POST',o));if(!r.ok)return alert(j.message||j.error||'Unable to complete checkout.');alert(`Checkout complete. Deposit applied to damage: ${money(j.deposit_applied_to_damage||0)}. Deposit refunded: ${money(j.security_deposit_refunded||0)}.${Number(j.excess_damage_paid)>0?' Excess damage paid by guest: '+money(j.excess_damage_paid)+'.':''}`);closeModal();page('tenants')}
 
 async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===id),newPolicy=isSecurityPolicy(x),msg=newPolicy?'Approve this receipt only after verifying the actual receiving account. The payment will be held as the Security Deposit and will NOT reduce the accommodation balance. Continue?':'Approve this reservation-fee receipt after checking the actual receiving account?';if(!confirm(msg))return;let [r,j]=await api('/api/admin/reservations/'+id+'/verify-payment',jopt('POST',{action:'APPROVE'}));if(!r.ok)return alert(j.message||j.error||'Unable to approve payment.');alert(newPolicy?`Security Deposit verified and reservation confirmed. Full accommodation due at check-in: ${money(j.accommodation_balance||0)}.`:'Reservation fee verified and reservation confirmed.');closeModal();page('reservations')}
-</script><script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true,mode:'admin',title:'Signing you in\u2026',longMessage:"Still working, please don't close this page"};</script>
+</script><script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true,mode:'admin',title:'Signing you in\u2026',longMessage:"Still working, please don't close this page",transactionMessage:"Please don't close this page so your transaction won't be duplicated."};</script>
 <script>
 /* Neutral loading overlay: normal loading screen with a spinner.
    Polls health, shows loading, and resumes automatically when ready.
@@ -895,7 +895,7 @@ async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===i
   var healthUrl=cfg.healthUrl||'/api/health';
   var defaultTitle=cfg.title||'Loading\u2026';
   var currentTitle=defaultTitle;
-  var overlay=null, wasDown=false, loginAttempted=false, polling=false, downSince=0;
+  var overlay=null, wasDown=false, loginAttempted=false, polling=false, downSince=0, transaction=false;
   function ensure(){
     if(overlay) return overlay;
     overlay=document.createElement('div');
@@ -916,16 +916,15 @@ async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===i
     ensure(); setTitle(currentTitle);
     overlay.style.display='flex';
     if(!downSince) downSince=Date.now();
-    if(Date.now()-downSince>10000){
-      var m=document.getElementById('resilienceLoadingLong');
-      if(m){ m.textContent=cfg.longMessage||''; m.style.display='block'; }
-    }
+    var m=document.getElementById('resilienceLoadingLong');
+    if(m&&transaction){ m.textContent=cfg.transactionMessage||cfg.longMessage||''; m.style.display='block'; }
+    else if(m&&Date.now()-downSince>10000){ m.textContent=cfg.longMessage||''; m.style.display='block'; }
   }
   function hide(){
     if(overlay) overlay.style.display='none';
     var m=document.getElementById('resilienceLoadingLong');
     if(m) m.style.display='none';
-    currentTitle=defaultTitle;
+    currentTitle=defaultTitle; transaction=false;
   }
   function check(){
     return fetch(healthUrl,{cache:'no-store'}).then(function(r){return r.ok}).catch(function(){return false});
@@ -955,11 +954,12 @@ async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===i
       }
     });
   }
-  function intentCheck(title){
+  function intentCheck(title,isTransaction){
+    transaction=!!isTransaction;
     setTitle(title);
     check().then(function(ok){
       if(!ok){ wasDown=true; show(); }
-      else setTimeout(function(){ if(!overlay||overlay.style.display==='none') currentTitle=defaultTitle; },15000);
+      else setTimeout(function(){ if(!overlay||overlay.style.display==='none'){ currentTitle=defaultTitle; transaction=false; } },15000);
     });
   }
   document.addEventListener('click',function(e){
@@ -967,7 +967,7 @@ async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===i
     if(!el) return;
     var text=(el.textContent||'').trim().toUpperCase();
     if(el.id==='confirmReservationBtn'||text.indexOf('CONFIRM RESERVATION')>-1){
-      intentCheck(cfg.confirmTitle||defaultTitle);
+      intentCheck(cfg.confirmTitle||defaultTitle,true);
     } else if(text.indexOf('CHECK AVAILABILITY')>-1||text.indexOf('SEARCH AVAILABLE')>-1||text.indexOf('CHECK DATES')>-1){
       intentCheck(cfg.availabilityTitle||defaultTitle);
     } else if(cfg.mode==='admin'&&text.indexOf('SIGN IN')>-1){
@@ -975,6 +975,7 @@ async function approveReservationFee(id){let x=(window.RES||[]).find(r=>r.id===i
     }
   },true);
   document.addEventListener('submit',function(e){
+    transaction=true;
     setTitle(cfg.mode==='booking'?(cfg.confirmTitle||defaultTitle):defaultTitle);
     check().then(function(ok){ if(!ok){ loginAttempted=true; wasDown=true; show(); } });
   },true);

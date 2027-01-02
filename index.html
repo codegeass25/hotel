@@ -1077,7 +1077,7 @@ window.addEventListener('offline',updatePublicNetworkState);
 updatePublicNetworkState();
 
 </script>
-<script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true,mode:'booking',title:'Loading your stay\u2026',availabilityTitle:'Checking availability\u2026',confirmTitle:'Confirming your reservation\u2026',longMessage:"Still working, please don't close this page"};</script>
+<script>window.__RESILIENCE_LOADING__={healthUrl:'https://hotel.mdmsportal.uk/api/health',reloadOnResume:true,mode:'booking',title:'Loading your stay\u2026',availabilityTitle:'Checking availability\u2026',confirmTitle:'Confirming your reservation\u2026',longMessage:"Still working, please don't close this page",transactionMessage:"Please don't close this page so your reservation won't be duplicated."};</script>
 <script>
 /* Neutral loading overlay: normal loading screen with a spinner.
    Polls health, shows loading, and resumes automatically when ready.
@@ -1091,7 +1091,7 @@ updatePublicNetworkState();
   var healthUrl=cfg.healthUrl||'/api/health';
   var defaultTitle=cfg.title||'Loading\u2026';
   var currentTitle=defaultTitle;
-  var overlay=null, wasDown=false, loginAttempted=false, polling=false, downSince=0;
+  var overlay=null, wasDown=false, loginAttempted=false, polling=false, downSince=0, transaction=false;
   function ensure(){
     if(overlay) return overlay;
     overlay=document.createElement('div');
@@ -1112,16 +1112,15 @@ updatePublicNetworkState();
     ensure(); setTitle(currentTitle);
     overlay.style.display='flex';
     if(!downSince) downSince=Date.now();
-    if(Date.now()-downSince>10000){
-      var m=document.getElementById('resilienceLoadingLong');
-      if(m){ m.textContent=cfg.longMessage||''; m.style.display='block'; }
-    }
+    var m=document.getElementById('resilienceLoadingLong');
+    if(m&&transaction){ m.textContent=cfg.transactionMessage||cfg.longMessage||''; m.style.display='block'; }
+    else if(m&&Date.now()-downSince>10000){ m.textContent=cfg.longMessage||''; m.style.display='block'; }
   }
   function hide(){
     if(overlay) overlay.style.display='none';
     var m=document.getElementById('resilienceLoadingLong');
     if(m) m.style.display='none';
-    currentTitle=defaultTitle;
+    currentTitle=defaultTitle; transaction=false;
   }
   function check(){
     return fetch(healthUrl,{cache:'no-store'}).then(function(r){return r.ok}).catch(function(){return false});
@@ -1151,11 +1150,12 @@ updatePublicNetworkState();
       }
     });
   }
-  function intentCheck(title){
+  function intentCheck(title,isTransaction){
+    transaction=!!isTransaction;
     setTitle(title);
     check().then(function(ok){
       if(!ok){ wasDown=true; show(); }
-      else setTimeout(function(){ if(!overlay||overlay.style.display==='none') currentTitle=defaultTitle; },15000);
+      else setTimeout(function(){ if(!overlay||overlay.style.display==='none'){ currentTitle=defaultTitle; transaction=false; } },15000);
     });
   }
   document.addEventListener('click',function(e){
@@ -1163,7 +1163,7 @@ updatePublicNetworkState();
     if(!el) return;
     var text=(el.textContent||'').trim().toUpperCase();
     if(el.id==='confirmReservationBtn'||text.indexOf('CONFIRM RESERVATION')>-1){
-      intentCheck(cfg.confirmTitle||defaultTitle);
+      intentCheck(cfg.confirmTitle||defaultTitle,true);
     } else if(text.indexOf('CHECK AVAILABILITY')>-1||text.indexOf('SEARCH AVAILABLE')>-1||text.indexOf('CHECK DATES')>-1){
       intentCheck(cfg.availabilityTitle||defaultTitle);
     } else if(cfg.mode==='admin'&&text.indexOf('SIGN IN')>-1){
@@ -1171,6 +1171,7 @@ updatePublicNetworkState();
     }
   },true);
   document.addEventListener('submit',function(e){
+    transaction=true;
     setTitle(cfg.mode==='booking'?(cfg.confirmTitle||defaultTitle):defaultTitle);
     check().then(function(ok){ if(!ok){ loginAttempted=true; wasDown=true; show(); } });
   },true);
